@@ -1,63 +1,439 @@
 <!DOCTYPE html>
-<html>
+<html lang="th">
 <head>
     <title>Room: {{ room_id }}</title>
     <link rel="stylesheet" href="/static/css/style.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
 </head>
 <body>
-    <div class="container">
-        <h2>Room: {{ room_id }} | Player: {{ username }}</h2>
-        <div id="game-status">รอหัวหน้าห้องกดเริ่ม...</div>
-        <div id="my-number" class="hidden">เลขของคุณคือ: <span>?</span></div>
-        
-        <div id="action-area" class="hidden">
-            <input type="text" id="clue-input" placeholder="ใบ้ว่าอะไรดี...">
-            <button onclick="sendClue()">ส่งคำใบ้</button>
+<div class="container">
+    <div class="room-header">
+        <h2>Room: {{ room_id }}</h2>
+        <p class="player-tag">ผู้เล่น: <strong>{{ username }}</strong>
+            <span id="host-badge" class="host-badge hidden">👑 หัวหน้า</span>
+        </p>
+    </div>
+
+    <!-- ═══ LOBBY ═══ -->
+    <div id="lobby-phase">
+        <div class="section-box">
+            <h3>เสนอหัวข้อ</h3>
+            <p class="hint-text">แต่ละคนเสนอ 1 หัวข้อ — เกมเล่นครบทุกหัวข้อที่มี</p>
+            <div id="topic-input-area">
+                <input type="text" id="topic-input" placeholder="เช่น สัตว์, อาหารไทย, ดารา...">
+                <button onclick="submitTopic()">เสนอหัวข้อ</button>
+            </div>
+            <p id="topic-submitted-msg" class="hidden success-msg">✓ ส่งหัวข้อแล้ว!</p>
         </div>
 
-        <button id="start-btn" onclick="startGame()">Start Game</button>
+        <div class="section-box">
+            <h3>ผู้เล่นในห้อง</h3>
+            <ul id="lobby-players"></ul>
+        </div>
 
-        <div id="player-board">
-            <h3>ลำดับเพื่อนในห้อง:</h3>
-            <ul id="players"></ul>
+        <div class="section-box">
+            <h3>สถานะการเสนอหัวข้อ</h3>
+            <ul id="topic-status-list"></ul>
+        </div>
+
+        <button id="start-btn" class="hidden btn-green" onclick="startGame()">▶ เริ่มเกม</button>
+        <p id="waiting-msg" class="status-text">รอหัวหน้าห้องกดเริ่ม...</p>
+    </div>
+
+    <!-- ═══ GAME ═══ -->
+    <div id="game-phase" class="hidden">
+        <div class="round-badge">รอบที่ <span id="round-num">1</span> / <span id="total-rounds">1</span></div>
+
+        <div class="topic-box">
+            <div class="topic-label">หัวข้อ</div>
+            <div id="game-topic-text" class="topic-text"></div>
+            <div id="game-topic-author" class="topic-author"></div>
+        </div>
+
+        <div id="my-number">เลขของคุณ: <span id="my-number-value">?</span></div>
+
+        <div class="section-box">
+            <h3>คำใบ้ของคุณ</h3>
+            <p class="hint-text">ห้ามบอกตัวเลขตรงๆ — ส่งแล้วจะสร้าง node ในกระดาน</p>
+            <input type="text" id="clue-input" placeholder="ใบ้ตามหัวข้อ...">
+            <button onclick="sendClue()">ส่ง / อัปเดตคำใบ้</button>
+            <p id="clue-sent-msg" class="hidden success-msg">✓ ส่งแล้ว!</p>
+        </div>
+
+        <!-- Free-drag canvas -->
+        <div class="section-box">
+            <h3>กระดานจัดลำดับ <span class="hint-text">น้อย ←  ลาก → มาก</span></h3>
+            <p class="hint-text">node ปรากฏเมื่อมีคำใบ้ — ทุกคนลากได้ ตำแหน่งซ้าย-ขวา = ลำดับ</p>
+            <div id="clue-canvas" class="clue-canvas">
+                <span id="canvas-empty-hint" class="canvas-hint">รอคำใบ้จากผู้เล่น...</span>
+            </div>
+            <div class="canvas-axis">
+                <span>🔢 น้อย</span>
+                <span>มาก 🔢</span>
+            </div>
+        </div>
+
+        <div class="section-box">
+            <h3>คำใบ้ทุกคน</h3>
+            <ul id="game-players"></ul>
+        </div>
+
+        <div id="confirm-area">
+            <button class="btn-green" onclick="confirmOrder()">✓ ฉันพอใจลำดับนี้แล้ว</button>
+        </div>
+        <p id="confirmed-msg" class="hidden success-msg">✓ ยืนยันแล้ว กำลังรอผู้เล่นอื่น...</p>
+    </div>
+
+    <!-- ═══ REVEAL ═══ -->
+    <div id="reveal-phase" class="hidden">
+        <div class="round-badge">รอบที่ <span id="reveal-round-num">1</span></div>
+
+        <div class="topic-box">
+            <div class="topic-label">หัวข้อ</div>
+            <div id="reveal-topic-text" class="topic-text"></div>
+        </div>
+
+        <div class="section-box">
+            <h3>เปิดเฉลย (ตามลำดับที่ทุกคนเลือก)</h3>
+            <div id="reveal-row" class="reveal-row"></div>
+        </div>
+
+        <div class="score-live-box">
+            คะแนนปัจจุบัน: <span id="live-score" class="live-score-num">—</span>
+        </div>
+
+        <div id="round-result-area" class="hidden">
+            <div class="section-box score-result-box">
+                <div>รอบนี้ได้ <strong id="round-score-display">0</strong> คะแนน</div>
+                <div class="hint-text">รวมทั้งหมด <strong id="total-score-display">0</strong> คะแนน</div>
+            </div>
+            <button id="next-round-btn" class="hidden btn-green" onclick="requestNextRound()">▶ หัวข้อถัดไป</button>
+            <button id="summary-btn" class="hidden btn-green" onclick="requestSummary()">📋 ดูสรุปผล</button>
+            <p id="waiting-next-msg" class="hidden status-text">รอหัวหน้าห้องกดต่อไป...</p>
         </div>
     </div>
 
-    <script>
-        const socket = io();
-        const room = "{{ room_id }}";
-        const username = "{{ username }}";
+    <!-- ═══ SUMMARY ═══ -->
+    <div id="summary-phase" class="hidden">
+        <h2 class="endgame-title">🏁 สรุปผลทุกรอบ</h2>
+        <div id="summary-rounds" class="section-box"></div>
+        <div class="section-box total-score-box">
+            คะแนนรวม: <span id="summary-total" class="group-score-num">0</span> คะแนน
+        </div>
+        <button onclick="window.location.href='/'">กลับหน้าหลัก</button>
+    </div>
+</div>
 
-        socket.on('connect', () => {
-            socket.emit('join', { room, username });
-        });
+<script>
+    const socket = io();
+    const room = "{{ room_id }}";
+    const username = "{{ username }}";
+    let mySid = null;
+    let isHost = false;
+    let cachedPlayers = {};
 
-        socket.on('player_list', (players) => { updateUI(players); });
-        socket.on('update_ui', (players) => { updateUI(players); });
+    // ── Socket events ─────────────────────────────────────────────
 
-        socket.on('game_started', (data) => {
-            document.getElementById('my-number').classList.remove('hidden');
-            document.getElementById('my-number').querySelector('span').innerText = data.number;
-            document.getElementById('action-area').classList.remove('hidden');
-            document.getElementById('start-btn').classList.add('hidden');
-            document.getElementById('game-status').innerText = "เกมเริ่มแล้ว! ลองใบ้ดู";
-        });
+    socket.on('connect', () => socket.emit('join', { room, username }));
 
-        function startGame() { socket.emit('start_game', { room }); }
-        function sendClue() {
-            const clue = document.getElementById('clue-input').value;
-            socket.emit('send_clue', { room, clue });
+    socket.on('room_info', (data) => {
+        mySid = data.my_sid;
+        isHost = mySid === data.host_sid;
+        if (isHost) {
+            document.getElementById('host-badge').classList.remove('hidden');
+            document.getElementById('start-btn').classList.remove('hidden');
+            document.getElementById('waiting-msg').classList.add('hidden');
         }
+    });
 
-        function updateUI(players) {
-            const list = document.getElementById('players');
-            list.innerHTML = "";
-            for (let id in players) {
-                const p = players[id];
-                list.innerHTML += `<li><strong>${p.name}:</strong> ${p.clue || '...กำลังคิดคำใบ้'}</li>`;
+    socket.on('player_list', (players) => { cachedPlayers = players; renderLobbyPlayers(players); });
+    socket.on('update_ui', (players) => { cachedPlayers = players; renderLobbyPlayers(players); renderGamePlayers(players); });
+    socket.on('topic_status', renderTopicStatus);
+
+    socket.on('game_started', (data) => {
+        setGameTopic(data.topic, data.topic_author);
+        document.getElementById('round-num').innerText = data.round + 1;
+        document.getElementById('total-rounds').innerText = data.total_rounds;
+        document.getElementById('my-number-value').innerText = data.number;
+        document.getElementById('lobby-phase').classList.add('hidden');
+        document.getElementById('game-phase').classList.remove('hidden');
+        resetGamePhase();
+    });
+
+    socket.on('round_started', (data) => {
+        setGameTopic(data.topic, data.topic_author);
+        document.getElementById('round-num').innerText = data.round + 1;
+        document.getElementById('total-rounds').innerText = data.total_rounds;
+        document.getElementById('my-number-value').innerText = data.number;
+        document.getElementById('reveal-phase').classList.add('hidden');
+        document.getElementById('game-phase').classList.remove('hidden');
+        resetGamePhase();
+    });
+
+    // A player submitted/updated their clue → create or update their canvas node
+    socket.on('node_update', (data) => {
+        ensureNode(data.sid, data.name, data.clue);
+    });
+
+    // Another player dragged a node → update its position (unless we're dragging it ourselves)
+    socket.on('node_moved', (data) => {
+        const node = document.getElementById(`node-${data.sid}`);
+        if (node && node.dataset.dragging !== 'true') {
+            node.style.left = data.x + 'px';
+            node.style.top = data.y + 'px';
+        }
+    });
+
+    socket.on('round_over', (data) => {
+        document.getElementById('reveal-round-num').innerText = data.round + 1;
+        document.getElementById('reveal-topic-text').innerText = data.topic;
+        document.getElementById('game-phase').classList.add('hidden');
+        document.getElementById('reveal-phase').classList.remove('hidden');
+        startRevealAnimation(data.reveal, data.round_score, data.total_score, data.is_last);
+    });
+
+    socket.on('show_summary', (data) => {
+        document.getElementById('reveal-phase').classList.add('hidden');
+        document.getElementById('summary-phase').classList.remove('hidden');
+        renderSummary(data.round_scores, data.total_score);
+    });
+
+    // ── Actions ───────────────────────────────────────────────────
+
+    function submitTopic() {
+        const t = document.getElementById('topic-input').value.trim();
+        if (!t) return;
+        socket.emit('submit_topic', { room, topic: t });
+        document.getElementById('topic-input-area').classList.add('hidden');
+        document.getElementById('topic-submitted-msg').classList.remove('hidden');
+    }
+
+    function startGame() { socket.emit('start_game', { room }); }
+
+    function sendClue() {
+        const clue = document.getElementById('clue-input').value.trim();
+        if (!clue) return;
+        socket.emit('send_clue', { room, clue });
+        const msg = document.getElementById('clue-sent-msg');
+        msg.classList.remove('hidden');
+        setTimeout(() => msg.classList.add('hidden'), 2000);
+    }
+
+    function confirmOrder() {
+        socket.emit('confirm_order', { room });
+        document.getElementById('confirm-area').classList.add('hidden');
+        document.getElementById('confirmed-msg').classList.remove('hidden');
+    }
+
+    function requestNextRound() { socket.emit('next_round', { room }); }
+    function requestSummary()   { socket.emit('show_summary', { room }); }
+
+    // ── UI helpers ────────────────────────────────────────────────
+
+    function setGameTopic(topic, author) {
+        document.getElementById('game-topic-text').innerText = topic || '';
+        document.getElementById('game-topic-author').innerText = author ? `(จาก: ${author})` : '';
+    }
+
+    function resetGamePhase() {
+        document.getElementById('clue-input').value = '';
+        document.getElementById('clue-sent-msg').classList.add('hidden');
+        document.getElementById('confirm-area').classList.remove('hidden');
+        document.getElementById('confirmed-msg').classList.add('hidden');
+        // Clear canvas
+        const canvas = document.getElementById('clue-canvas');
+        canvas.innerHTML = '<span id="canvas-empty-hint" class="canvas-hint">รอคำใบ้จากผู้เล่น...</span>';
+        document.getElementById('game-players').innerHTML = '';
+    }
+
+    function renderTopicStatus(status) {
+        const list = document.getElementById('topic-status-list');
+        list.innerHTML = '';
+        for (const id in status) {
+            const p = status[id];
+            list.innerHTML += `<li class="${p.has_topic ? 'topic-done' : 'topic-pending'}">${p.has_topic ? '✓' : '○'} ${p.name}</li>`;
+        }
+    }
+
+    function renderLobbyPlayers(players) {
+        const list = document.getElementById('lobby-players');
+        list.innerHTML = '';
+        for (const id in players) {
+            const p = players[id];
+            list.innerHTML += `<li>${p.name}${p.is_host ? ' <span class="host-badge-sm">👑</span>' : ''}</li>`;
+        }
+    }
+
+    function renderGamePlayers(players) {
+        const list = document.getElementById('game-players');
+        if (!list) return;
+        list.innerHTML = '';
+        for (const id in players) {
+            const p = players[id];
+            const badge = p.has_confirmed ? ' <span class="check-badge">✓</span>' : '';
+            list.innerHTML += `<li><strong>${p.name}${badge}:</strong> ${p.clue || '<em>กำลังคิด...</em>'}</li>`;
+        }
+    }
+
+    // ── Canvas free-drag nodes ────────────────────────────────────
+
+    function ensureNode(sid, name, clue) {
+        document.getElementById('canvas-empty-hint')?.remove();
+        const existing = document.getElementById(`node-${sid}`);
+        if (existing) {
+            existing.querySelector('.node-clue').innerText = clue;
+        } else {
+            spawnNode(sid, name, clue);
+        }
+    }
+
+    function spawnNode(sid, name, clue) {
+        const canvas = document.getElementById('clue-canvas');
+        const cw = canvas.clientWidth  || 300;
+        const ch = canvas.clientHeight || 200;
+        const nw = 110, nh = 60;
+        const x = 10 + Math.random() * Math.max(0, cw - nw - 10);
+        const y = 10 + Math.random() * Math.max(0, ch - nh - 10);
+
+        const node = document.createElement('div');
+        node.className = 'clue-node';
+        node.id = `node-${sid}`;
+        node.dataset.sid = sid;
+        node.style.left = x + 'px';
+        node.style.top  = y + 'px';
+        node.innerHTML  = `<div class="node-name">${name}</div><div class="node-clue">${clue}</div>`;
+
+        attachDrag(node);
+        canvas.appendChild(node);
+
+        // Tell server initial position
+        socket.emit('move_node', { room, sid, x: Math.round(x), y: Math.round(y) });
+    }
+
+    function attachDrag(node) {
+        let sx = 0, sy = 0, spx = 0, spy = 0, active = false, lastEmit = 0;
+
+        node.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            active = true;
+            node.dataset.dragging = 'true';
+            node.setPointerCapture(e.pointerId);
+            node.classList.add('dragging');
+            const canvas = document.getElementById('clue-canvas');
+            const r = canvas.getBoundingClientRect();
+            sx  = parseInt(node.style.left) || 0;
+            sy  = parseInt(node.style.top)  || 0;
+            spx = e.clientX - r.left;
+            spy = e.clientY - r.top;
+        });
+
+        node.addEventListener('pointermove', (e) => {
+            if (!active) return;
+            e.preventDefault();
+            const canvas = document.getElementById('clue-canvas');
+            const r  = canvas.getBoundingClientRect();
+            const nw = node.offsetWidth, nh = node.offsetHeight;
+            const nx = Math.max(0, Math.min(r.width  - nw, sx + (e.clientX - r.left) - spx));
+            const ny = Math.max(0, Math.min(r.height - nh, sy + (e.clientY - r.top)  - spy));
+            node.style.left = nx + 'px';
+            node.style.top  = ny + 'px';
+
+            const now = Date.now();
+            if (now - lastEmit > 80) {
+                lastEmit = now;
+                socket.emit('move_node', { room, sid: node.dataset.sid, x: Math.round(nx), y: Math.round(ny) });
             }
+        });
+
+        node.addEventListener('pointerup', () => {
+            if (!active) return;
+            active = false;
+            node.dataset.dragging = 'false';
+            node.classList.remove('dragging');
+            const x = Math.round(parseInt(node.style.left) || 0);
+            const y = Math.round(parseInt(node.style.top)  || 0);
+            socket.emit('move_node', { room, sid: node.dataset.sid, x, y });
+        });
+    }
+
+    // ── Reveal animation ──────────────────────────────────────────
+    // Reveals cards left-to-right in submitted order.
+    // Tracks "runs" of correctly ascending numbers.
+    // On a break: previous run turns RED, new run starts at score=1.
+    // Final score = length of the last green run.
+
+    function startRevealAnimation(reveal, roundScore, totalScore, isLast) {
+        const row = document.getElementById('reveal-row');
+        row.innerHTML = '';
+        document.getElementById('live-score').innerText = '—';
+        document.getElementById('round-result-area').classList.add('hidden');
+
+        // Build face-down cards
+        reveal.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'reveal-card';
+            card.id = `rcard-${p.sid}`;
+            card.innerHTML =
+                `<div class="rcard-name">${p.name}</div>` +
+                `<div class="rcard-clue">${p.clue || '...'}</div>` +
+                `<div class="rcard-num">?</div>`;
+            row.appendChild(card);
+        });
+
+        let runStart = 0;
+
+        reveal.forEach((p, index) => {
+            setTimeout(() => {
+                const card = document.getElementById(`rcard-${p.sid}`);
+                card.querySelector('.rcard-num').innerText = p.number;
+                card.classList.add('card-revealed');
+
+                const isCorrect = index === 0 || p.number > reveal[index - 1].number;
+
+                if (isCorrect) {
+                    card.classList.add('card-green');
+                    document.getElementById('live-score').innerText = index - runStart + 1;
+                } else {
+                    // Break — flip previous run to red
+                    for (let i = runStart; i < index; i++) {
+                        const prev = document.getElementById(`rcard-${reveal[i].sid}`);
+                        prev.classList.remove('card-green');
+                        prev.classList.add('card-red');
+                    }
+                    runStart = index;
+                    card.classList.add('card-green');
+                    document.getElementById('live-score').innerText = 1;
+                }
+
+                if (index === reveal.length - 1) {
+                    setTimeout(() => showRoundResult(roundScore, totalScore, isLast), 1200);
+                }
+            }, (index + 1) * 1300);
+        });
+    }
+
+    function showRoundResult(roundScore, totalScore, isLast) {
+        document.getElementById('round-score-display').innerText = roundScore;
+        document.getElementById('total-score-display').innerText = totalScore;
+        document.getElementById('round-result-area').classList.remove('hidden');
+
+        if (isLast) {
+            if (isHost) document.getElementById('summary-btn').classList.remove('hidden');
+            else        document.getElementById('waiting-next-msg').classList.remove('hidden');
+        } else {
+            if (isHost) document.getElementById('next-round-btn').classList.remove('hidden');
+            else        document.getElementById('waiting-next-msg').classList.remove('hidden');
         }
-    </script>
+    }
+
+    function renderSummary(roundScores, totalScore) {
+        const box = document.getElementById('summary-rounds');
+        box.innerHTML = '<h3>คะแนนแต่ละรอบ</h3>';
+        roundScores.forEach((s, i) => {
+            box.innerHTML += `<p>รอบที่ ${i + 1}: <strong>${s} คะแนน</strong></p>`;
+        });
+        document.getElementById('summary-total').innerText = totalScore;
+    }
+</script>
 </body>
 </html>

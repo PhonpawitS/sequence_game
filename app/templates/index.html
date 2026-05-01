@@ -1,22 +1,53 @@
 <!DOCTYPE html>
-<html>
+<html lang="th">
 <head>
     <title>Sequence Game</title>
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-    <div class="container">
-        <h1>Sequence Game</h1>
-        <input type="text" id="username" placeholder="ชื่อของคุณ">
-        <input type="text" id="room_id" placeholder="รหัสห้อง (เช่น 1234)">
-        <button onclick="joinGame()">เข้าเล่นเกม</button>
+<div class="container">
+    <h1>Sequence Game</h1>
+    <p class="hint-text">ใบ้คำตามหัวข้อเพื่อเรียงเลขจากน้อยไปมาก</p>
+
+    <div class="tab-group">
+        <button class="tab-btn active" onclick="showTab('create')">➕ สร้างห้อง</button>
+        <button class="tab-btn" onclick="showTab('join')">🚪 เข้าห้อง</button>
     </div>
-    <script>
-        function joinGame() {
-            const user = document.getElementById('username').value;
-            const room = document.getElementById('room_id').value;
-            if(user && room) window.location.href = `/game/${room}?username=${user}`;
+
+    <div id="tab-create">
+        <input type="text" id="create-username" placeholder="ชื่อของคุณ">
+        <button onclick="createRoom()">สร้างห้อง</button>
+    </div>
+
+    <div id="tab-join" class="hidden">
+        <input type="text" id="join-username" placeholder="ชื่อของคุณ">
+        <input type="text" id="join-room" placeholder="รหัสห้อง">
+        <button onclick="joinRoom()">เข้าห้อง</button>
+    </div>
+</div>
+<script>
+    function showTab(tab) {
+        document.getElementById('tab-create').classList.toggle('hidden', tab !== 'create');
+        document.getElementById('tab-join').classList.toggle('hidden', tab !== 'join');
+        document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+            btn.classList.toggle('active', (i === 0) === (tab === 'create'));
+        });
+    }
+
+    function createRoom() {
+        const user = document.getElementById('create-username').value.trim();
+        if (!user) return;
+        const room = Math.random().toString(36).substring(2, 8).toUpperCase();
+        window.location.href = `/game/${room}?username=${encodeURIComponent(user)}`;
+    }
+
+    function joinRoom() {
+        const user = document.getElementById('join-username').value.trim();
+        const room = document.getElementById('join-room').value.trim().toUpperCase();
+        if (user && room) {
+            window.location.href = `/game/${room}?username=${encodeURIComponent(user)}`;
         }
-    </script>
+    }
+</script>
 </body>
 </html>
