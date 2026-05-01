@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Room: {{ room_id }}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h2>Room: {{ room_id }} | Player: {{ username }}</h2>
+        <div id="game-status">รอหัวหน้าห้องกดเริ่ม...</div>
+        <div id="my-number" class="hidden">เลขของคุณคือ: <span>?</span></div>
+        
+        <div id="action-area" class="hidden">
+            <input type="text" id="clue-input" placeholder="ใบ้ว่าอะไรดี...">
+            <button onclick="sendClue()">ส่งคำใบ้</button>
+        </div>
+
+        <button id="start-btn" onclick="startGame()">Start Game</button>
+
+        <div id="player-board">
+            <h3>ลำดับเพื่อนในห้อง:</h3>
+            <ul id="players"></ul>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        const room = "{{ room_id }}";
+        const username = "{{ username }}";
+
+        socket.on('connect', () => {
+            socket.emit('join', { room, username });
+        });
+
+        socket.on('player_list', (players) => { updateUI(players); });
+        socket.on('update_ui', (players) => { updateUI(players); });
+
+        socket.on('game_started', (data) => {
+            document.getElementById('my-number').classList.remove('hidden');
+            document.getElementById('my-number').querySelector('span').innerText = data.number;
+            document.getElementById('action-area').classList.remove('hidden');
+            document.getElementById('start-btn').classList.add('hidden');
+            document.getElementById('game-status').innerText = "เกมเริ่มแล้ว! ลองใบ้ดู";
+        });
+
+        function startGame() { socket.emit('start_game', { room }); }
+        function sendClue() {
+            const clue = document.getElementById('clue-input').value;
+            socket.emit('send_clue', { room, clue });
+        }
+
+        function updateUI(players) {
+            const list = document.getElementById('players');
+            list.innerHTML = "";
+            for (let id in players) {
+                const p = players[id];
+                list.innerHTML += `<li><strong>${p.name}:</strong> ${p.clue || '...กำลังคิดคำใบ้'}</li>`;
+            }
+        }
+    </script>
+</body>
+</html>

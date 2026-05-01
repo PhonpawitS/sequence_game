@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sequence Game</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Sequence Game</h1>
+        <input type="text" id="username" placeholder="ชื่อของคุณ">
+        <input type="text" id="room_id" placeholder="รหัสห้อง (เช่น 1234)">
+        <button onclick="joinGame()">เข้าเล่นเกม</button>
+    </div>
+    <script>
+        function joinGame() {
+            const user = document.getElementById('username').value;
+            const room = document.getElementById('room_id').value;
+            if(user && room) window.location.href = `/game/${room}?username=${user}`;
+        }
+    </script>
+</body>
+</html>
