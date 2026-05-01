@@ -21,7 +21,10 @@
             <p class="hint-text">แต่ละคนเสนอ 1 หัวข้อ — เกมเล่นครบทุกหัวข้อที่มี</p>
             <div id="topic-input-area">
                 <input type="text" id="topic-input" placeholder="เช่น สัตว์, อาหารไทย, ดารา...">
-                <button onclick="submitTopic()">เสนอหัวข้อ</button>
+                <div class="topic-actions">
+                    <button onclick="submitTopic()">เสนอหัวข้อ</button>
+                    <button class="btn-outline" onclick="randomTopic()"> สุ่ม</button>
+                </div>
             </div>
             <p id="topic-submitted-msg" class="hidden success-msg">✓ ส่งหัวข้อแล้ว!</p>
         </div>
@@ -40,30 +43,40 @@
         <p id="waiting-msg" class="status-text">รอหัวหน้าห้องกดเริ่ม...</p>
     </div>
 
-    <!-- ═══ GAME ═══ -->
+    <!-- ═══ GAME (full-screen overlay) ═══ -->
     <div id="game-phase" class="hidden">
-        <div class="round-badge">รอบที่ <span id="round-num">1</span> / <span id="total-rounds">1</span></div>
 
-        <div class="topic-box">
-            <div class="topic-label">หัวข้อ</div>
-            <div id="game-topic-text" class="topic-text"></div>
-            <div id="game-topic-author" class="topic-author"></div>
+        <!-- Left sidebar: all controls -->
+        <div class="game-sidebar">
+            <div class="round-badge">รอบที่ <span id="round-num">1</span> / <span id="total-rounds">1</span></div>
+            <div class="topic-box">
+                <div class="topic-label">หัวข้อ</div>
+                <div id="game-topic-text" class="topic-text"></div>
+                <div id="game-topic-author" class="topic-author"></div>
+            </div>
+            <div id="my-number">เลขของคุณ: <span id="my-number-value">?</span></div>
+            <div class="section-box">
+                <h3>คำใบ้ของคุณ</h3>
+                <p class="hint-text">ห้ามบอกตัวเลขตรงๆ</p>
+                <input type="text" id="clue-input" placeholder="ใบ้ตามหัวข้อ...">
+                <button onclick="sendClue()">ส่ง / อัปเดตคำใบ้</button>
+                <p id="clue-sent-msg" class="hidden success-msg">✓ ส่งแล้ว!</p>
+            </div>
+            <div class="section-box">
+                <h3>คำใบ้ทุกคน</h3>
+                <ul id="game-players"></ul>
+            </div>
+            <div id="confirm-area">
+                <button class="btn-green" onclick="confirmOrder()">✓ ฉันพอใจลำดับนี้แล้ว</button>
+            </div>
+            <p id="confirmed-msg" class="hidden success-msg">✓ ยืนยันแล้ว กำลังรอผู้เล่นอื่น...</p>
         </div>
 
-        <div id="my-number">เลขของคุณ: <span id="my-number-value">?</span></div>
-
-        <div class="section-box">
-            <h3>คำใบ้ของคุณ</h3>
-            <p class="hint-text">ห้ามบอกตัวเลขตรงๆ — ส่งแล้วจะสร้าง node ในกระดาน</p>
-            <input type="text" id="clue-input" placeholder="ใบ้ตามหัวข้อ...">
-            <button onclick="sendClue()">ส่ง / อัปเดตคำใบ้</button>
-            <p id="clue-sent-msg" class="hidden success-msg">✓ ส่งแล้ว!</p>
-        </div>
-
-        <!-- Free-drag canvas -->
-        <div class="section-box">
-            <h3>กระดานจัดลำดับ <span class="hint-text">น้อย ←  ลาก → มาก</span></h3>
-            <p class="hint-text">node ปรากฏเมื่อมีคำใบ้ — ทุกคนลากได้ ตำแหน่งซ้าย-ขวา = ลำดับ</p>
+        <!-- Right: canvas fills remaining space -->
+        <div class="game-canvas-area">
+            <div id="canvas-rank-bar" class="canvas-rank-bar">
+                <span class="rank-empty">ยังไม่มีการจัดเรียง</span>
+            </div>
             <div id="clue-canvas" class="clue-canvas">
                 <span id="canvas-empty-hint" class="canvas-hint">รอคำใบ้จากผู้เล่น...</span>
             </div>
@@ -73,15 +86,6 @@
             </div>
         </div>
 
-        <div class="section-box">
-            <h3>คำใบ้ทุกคน</h3>
-            <ul id="game-players"></ul>
-        </div>
-
-        <div id="confirm-area">
-            <button class="btn-green" onclick="confirmOrder()">✓ ฉันพอใจลำดับนี้แล้ว</button>
-        </div>
-        <p id="confirmed-msg" class="hidden success-msg">✓ ยืนยันแล้ว กำลังรอผู้เล่นอื่น...</p>
     </div>
 
     <!-- ═══ REVEAL ═══ -->
@@ -120,6 +124,8 @@
         <div class="section-box total-score-box">
             คะแนนรวม: <span id="summary-total" class="group-score-num">0</span> คะแนน
         </div>
+        <button id="play-again-btn" class="hidden btn-green" onclick="returnToLobby()">↩ เล่นอีกครั้ง</button>
+        <p id="waiting-lobby-msg" class="hidden status-text">รอหัวหน้าห้องกดเล่นอีกครั้ง...</p>
         <button onclick="window.location.href='/'">กลับหน้าหลัก</button>
     </div>
 </div>
@@ -131,6 +137,7 @@
     let mySid = null;
     let isHost = false;
     let cachedPlayers = {};
+    let clientRound = -1;
 
     // ── Socket events ─────────────────────────────────────────────
 
@@ -146,11 +153,16 @@
         }
     });
 
-    socket.on('player_list', (players) => { cachedPlayers = players; renderLobbyPlayers(players); });
+    socket.on('player_list', (players) => {
+        cachedPlayers = players;
+        updateHostStatus(players);
+        renderLobbyPlayers(players);
+    });
     socket.on('update_ui', (players) => { cachedPlayers = players; renderLobbyPlayers(players); renderGamePlayers(players); });
     socket.on('topic_status', renderTopicStatus);
 
     socket.on('game_started', (data) => {
+        clientRound = data.round;
         setGameTopic(data.topic, data.topic_author);
         document.getElementById('round-num').innerText = data.round + 1;
         document.getElementById('total-rounds').innerText = data.total_rounds;
@@ -161,6 +173,7 @@
     });
 
     socket.on('round_started', (data) => {
+        clientRound = data.round;
         setGameTopic(data.topic, data.topic_author);
         document.getElementById('round-num').innerText = data.round + 1;
         document.getElementById('total-rounds').innerText = data.total_rounds;
@@ -172,7 +185,27 @@
 
     // A player submitted/updated their clue → create or update their canvas node
     socket.on('node_update', (data) => {
+        if (data.round !== undefined && data.round !== clientRound) return;
         ensureNode(data.sid, data.name, data.clue);
+    });
+
+    socket.on('kicked', () => {
+        alert('คุณถูกเตะออกจากห้อง');
+        window.location.href = '/';
+    });
+
+    socket.on('lobby_reset', (data) => {
+        isHost = mySid === data.host_sid;
+        document.getElementById('topic-input-area').classList.remove('hidden');
+        document.getElementById('topic-submitted-msg').classList.add('hidden');
+        document.getElementById('topic-input').value = '';
+        document.getElementById('host-badge').classList.toggle('hidden', !isHost);
+        document.getElementById('start-btn').classList.toggle('hidden', !isHost);
+        document.getElementById('waiting-msg').classList.toggle('hidden', isHost);
+        document.getElementById('play-again-btn').classList.add('hidden');
+        document.getElementById('waiting-lobby-msg').classList.add('hidden');
+        document.getElementById('summary-phase').classList.add('hidden');
+        document.getElementById('lobby-phase').classList.remove('hidden');
     });
 
     // Another player dragged a node → update its position (unless we're dragging it ourselves)
@@ -181,6 +214,7 @@
         if (node && node.dataset.dragging !== 'true') {
             node.style.left = data.x + 'px';
             node.style.top = data.y + 'px';
+            updateRankBar();
         }
     });
 
@@ -196,6 +230,11 @@
         document.getElementById('reveal-phase').classList.add('hidden');
         document.getElementById('summary-phase').classList.remove('hidden');
         renderSummary(data.round_scores, data.total_score);
+        if (isHost) {
+            document.getElementById('play-again-btn').classList.remove('hidden');
+        } else {
+            document.getElementById('waiting-lobby-msg').classList.remove('hidden');
+        }
     });
 
     // ── Actions ───────────────────────────────────────────────────
@@ -227,6 +266,8 @@
 
     function requestNextRound() { socket.emit('next_round', { room }); }
     function requestSummary()   { socket.emit('show_summary', { room }); }
+    function kickPlayer(sid)    { socket.emit('kick_player', { room, target_sid: sid }); }
+    function returnToLobby()    { socket.emit('return_to_lobby', { room }); }
 
     // ── UI helpers ────────────────────────────────────────────────
 
@@ -240,10 +281,10 @@
         document.getElementById('clue-sent-msg').classList.add('hidden');
         document.getElementById('confirm-area').classList.remove('hidden');
         document.getElementById('confirmed-msg').classList.add('hidden');
-        // Clear canvas
         const canvas = document.getElementById('clue-canvas');
         canvas.innerHTML = '<span id="canvas-empty-hint" class="canvas-hint">รอคำใบ้จากผู้เล่น...</span>';
         document.getElementById('game-players').innerHTML = '';
+        document.getElementById('canvas-rank-bar').innerHTML = '<span class="rank-empty">ยังไม่มีการจัดเรียง</span>';
     }
 
     function renderTopicStatus(status) {
@@ -255,12 +296,26 @@
         }
     }
 
+    function updateHostStatus(players) {
+        if (!mySid || players[mySid] === undefined) return;
+        const wasHost = isHost;
+        isHost = players[mySid].is_host;
+        if (!wasHost && isHost) {
+            document.getElementById('host-badge').classList.remove('hidden');
+            document.getElementById('start-btn').classList.remove('hidden');
+            document.getElementById('waiting-msg').classList.add('hidden');
+        }
+    }
+
     function renderLobbyPlayers(players) {
         const list = document.getElementById('lobby-players');
         list.innerHTML = '';
         for (const id in players) {
             const p = players[id];
-            list.innerHTML += `<li>${p.name}${p.is_host ? ' <span class="host-badge-sm">♛</span>' : ''}</li>`;
+            const kickBtn = isHost && id !== mySid
+                ? `<button class="btn-kick" onclick="kickPlayer('${id}')">Kick</button>`
+                : '';
+            list.innerHTML += `<li>${p.name}${p.is_host ? ' <span class="host-badge-sm">♛</span>' : ''}${kickBtn}</li>`;
         }
     }
 
@@ -285,6 +340,23 @@
         } else {
             spawnNode(sid, name, clue);
         }
+        updateRankBar();
+    }
+
+    function updateRankBar() {
+        const canvas = document.getElementById('clue-canvas');
+        const bar = document.getElementById('canvas-rank-bar');
+        const nodes = Array.from(canvas.querySelectorAll('.clue-node'));
+        if (nodes.length === 0) {
+            bar.innerHTML = '<span class="rank-empty">ยังไม่มีการจัดเรียง</span>';
+            return;
+        }
+        nodes.sort((a, b) => (parseInt(a.style.left) || 0) - (parseInt(b.style.left) || 0));
+        bar.innerHTML = nodes.map((n, i) => {
+            const clue = n.querySelector('.node-clue').innerText;
+            const name = n.querySelector('.node-name').innerText;
+            return `<span class="rank-item" title="${name}">${i + 1}. ${clue}</span>`;
+        }).join('<span class="rank-arrow">›</span>');
     }
 
     function spawnNode(sid, name, clue) {
@@ -301,7 +373,7 @@
         node.dataset.sid = sid;
         node.style.left = x + 'px';
         node.style.top  = y + 'px';
-        node.innerHTML  = `<div class="node-name">${name}</div><div class="node-clue">${clue}</div>`;
+        node.innerHTML  = `<div class="node-clue">${clue}</div><div class="node-name">${name}</div>`;
 
         attachDrag(node);
         canvas.appendChild(node);
@@ -350,6 +422,7 @@
             active = false;
             node.dataset.dragging = 'false';
             node.classList.remove('dragging');
+            updateRankBar();
             const x = Math.round(parseInt(node.style.left) || 0);
             const y = Math.round(parseInt(node.style.top)  || 0);
             socket.emit('move_node', { room, sid: node.dataset.sid, x, y });
@@ -433,6 +506,26 @@
             box.innerHTML += `<p>รอบที่ ${i + 1}: <strong>${s} คะแนน</strong></p>`;
         });
         document.getElementById('summary-total').innerText = totalScore;
+    }
+
+    // ── Random topics ─────────────────────────────────────────────
+    const TOPICS = [
+        'สัตว์', 'อาหารไทย', 'ผลไม้', 'ผัก', 'ดอกไม้',
+        'นักร้องไทย', 'นักฟุตบอล', 'ดาราฮอลลีวูด', 'ตัวละครการ์ตูน', 'ซูเปอร์ฮีโร่',
+        'ภาพยนตร์', 'ซีรีส์เกาหลี', 'เพลงไทยสากล', 'เกมออนไลน์', 'แอปพลิเคชัน',
+        'ประเทศในเอเชีย', 'ประเทศยุโรป', 'เมืองในไทย', 'สถานที่ท่องเที่ยวไทย', 'อาหารทะเล',
+        'ของหวาน', 'ขนมไทย', 'เครื่องดื่ม', 'อาหารฟาสต์ฟู้ด', 'อาหารญี่ปุ่น',
+        'รถยนต์', 'ยานพาหนะ', 'อุปกรณ์ไฟฟ้า', 'เครื่องมือช่าง', 'ของใช้ในครัว',
+        'กีฬา', 'เครื่องดนตรี', 'วิชาในโรงเรียน', 'อาชีพ', 'แบรนด์ดัง',
+        'สัตว์ทะเล', 'นก', 'สัตว์ป่า', 'สัตว์เลี้ยง', 'แมลง',
+        'บุคคลในประวัติศาสตร์', 'นักวิทยาศาสตร์', 'นักกีฬาโอลิมปิก', 'นักแสดงไทย', 'สถานที่ในกรุงเทพ',
+        'เทศกาลไทย', 'วันหยุดสำคัญ', 'ของเล่นเด็ก', 'สีสัน', 'ธาตุในตารางธาตุ'
+    ];
+
+    function randomTopic() {
+        const t = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+        document.getElementById('topic-input').value = t;
+        document.getElementById('topic-input').focus();
     }
 </script>
 </body>

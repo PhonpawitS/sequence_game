@@ -3,6 +3,23 @@ from flask_socketio import emit, join_room
 from . import socketio
 from .game_logic import rooms, GameRoom
 
+@socketio.on('disconnect')
+def handle_disconnect():
+    for room_id, room in list(rooms.items()):
+        if request.sid not in room.players:
+            continue
+        was_host = (request.sid == room.host_sid)
+        room.remove_player(request.sid)
+        if not room.players:
+            del rooms[room_id]
+        else:
+            if was_host:
+                new_host = room.host_sid
+                emit('room_info', {'host_sid': new_host, 'my_sid': new_host}, to=new_host)
+            emit('player_list', room.get_public_data(), to=room_id)
+            emit('topic_status', room.get_topic_status(), to=room_id)
+        break
+
 @socketio.on('join')
 def handle_join(data):
     room_id = data['room']
@@ -51,6 +68,7 @@ def handle_clue(data):
         'sid': request.sid,
         'name': room.players[request.sid]['name'],
         'clue': data['clue'],
+        'round': room.current_round,
     }, to=room_id)
 
 @socketio.on('move_node')
@@ -95,6 +113,31 @@ def handle_next_round(data):
             'total_rounds': len(room.all_topics),
         }, to=sid)
     emit('update_ui', room.get_public_data(), to=room_id)
+
+@socketio.on('kick_player')
+def handle_kick(data):
+    room_id = data['room']
+    room = rooms[room_id]
+    if request.sid != room.host_sid:
+        return
+    target_sid = data['target_sid']
+    if target_sid == room.host_sid:
+        return
+    emit('kicked', {}, to=target_sid)
+    room.remove_player(target_sid)
+    emit('player_list', room.get_public_data(), to=room_id)
+    emit('topic_status', room.get_topic_status(), to=room_id)
+
+@socketio.on('return_to_lobby')
+def handle_return_to_lobby(data):
+    room_id = data['room']
+    room = rooms[room_id]
+    if request.sid != room.host_sid:
+        return
+    room.reset_room()
+    emit('lobby_reset', {'host_sid': room.host_sid}, to=room_id)
+    emit('player_list', room.get_public_data(), to=room_id)
+    emit('topic_status', room.get_topic_status(), to=room_id)
 
 @socketio.on('show_summary')
 def handle_show_summary(data):

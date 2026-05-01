@@ -32,6 +32,16 @@ class GameRoom:
     def submit_topic(self, sid, topic):
         self.players[sid]['suggested_topic'] = topic.strip()
 
+    def remove_player(self, sid):
+        if sid not in self.players:
+            return
+        del self.players[sid]
+        if sid == self.host_sid and self.players:
+            self.host_sid = next(iter(self.players))
+        self.node_positions.pop(sid, None)
+        if sid in self.shared_order:
+            self.shared_order.remove(sid)
+
     # ── Game start & rounds ────────────────────────────────────
 
     def start_game(self, requester_sid):
@@ -72,6 +82,22 @@ class GameRoom:
 
     def is_last_round(self):
         return self.current_round >= len(self.all_topics) - 1
+
+    def reset_room(self):
+        for p in self.players.values():
+            p['number'] = 0
+            p['clue'] = ''
+            p['suggested_topic'] = ''
+            p['has_confirmed'] = False
+        self.is_started = False
+        self.all_topics = []
+        self.current_round = 0
+        self.game_topic = None
+        self.topic_author = None
+        self.round_scores = []
+        self.total_score = 0
+        self.shared_order = list(self.players.keys())
+        self.node_positions = {}
 
     # ── Canvas ordering ────────────────────────────────────────
 
