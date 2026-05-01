@@ -10,7 +10,7 @@
     <div class="room-header">
         <h2>Room: {{ room_id }}</h2>
         <p class="player-tag">ผู้เล่น: <strong>{{ username }}</strong>
-            <span id="host-badge" class="host-badge hidden">👑 หัวหน้า</span>
+            <span id="host-badge" class="host-badge hidden">♛ หัวหน้า</span>
         </p>
     </div>
 
@@ -260,7 +260,7 @@
         list.innerHTML = '';
         for (const id in players) {
             const p = players[id];
-            list.innerHTML += `<li>${p.name}${p.is_host ? ' <span class="host-badge-sm">👑</span>' : ''}</li>`;
+            list.innerHTML += `<li>${p.name}${p.is_host ? ' <span class="host-badge-sm">♛</span>' : ''}</li>`;
         }
     }
 
