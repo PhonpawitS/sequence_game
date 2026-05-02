@@ -18,6 +18,8 @@ class GameRoom:
         # Per-round ordering
         self.shared_order = []
         self.node_positions = {}    # {player_sid: {x, y}} — canvas positions
+        self.force_end_used = set()
+        self.round_finished = False
 
     # ── Lobby ──────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ class GameRoom:
             self.players[sid]['has_confirmed'] = False
         self.shared_order = list(self.players.keys())
         self.node_positions = {}
+        self.round_finished = False
 
     def next_round(self, requester_sid):
         if requester_sid != self.host_sid:
@@ -98,6 +101,8 @@ class GameRoom:
         self.total_score = 0
         self.shared_order = list(self.players.keys())
         self.node_positions = {}
+        self.force_end_used = set()
+        self.round_finished = False
 
     # ── Canvas ordering ────────────────────────────────────────
 
@@ -119,7 +124,7 @@ class GameRoom:
         return len(self.players) > 0 and all(p['has_confirmed'] for p in self.players.values())
 
     def finish_round(self):
-        # Score = length of the LAST consecutive ascending run when revealing in shared_order
+        self.round_finished = True
         ordered = self.get_ordered_reveal()
         run = 1
         for i in range(1, len(ordered)):

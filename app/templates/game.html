@@ -47,14 +47,14 @@
     <div id="game-phase" class="hidden">
 
         <!-- Left sidebar: all controls -->
-        <div class="game-sidebar">
+        <div class="game-sidebar" id="game-sidebar">
             <div class="round-badge">รอบที่ <span id="round-num">1</span> / <span id="total-rounds">1</span></div>
             <div class="topic-box">
                 <div class="topic-label">หัวข้อ</div>
                 <div id="game-topic-text" class="topic-text"></div>
                 <div id="game-topic-author" class="topic-author"></div>
             </div>
-            <div id="my-number">เลขของคุณ: <span id="my-number-value">?</span></div>
+            <div id="my-number">อันดับของคุณ: <span id="my-number-value">?</span></div>
             <div class="section-box">
                 <h3>คำใบ้ของคุณ</h3>
                 <p class="hint-text">ห้ามบอกตัวเลขตรงๆ</p>
@@ -70,7 +70,13 @@
                 <button class="btn-green" onclick="confirmOrder()">✓ ฉันพอใจลำดับนี้แล้ว</button>
             </div>
             <p id="confirmed-msg" class="hidden success-msg">✓ ยืนยันแล้ว กำลังรอผู้เล่นอื่น...</p>
+            <div class="force-end-section">
+                <button id="force-end-btn" class="btn-force-end" onclick="forceEndRound()">🚨 บังคับจบรอบ</button>
+                <p class="hint-text" style="text-align:center;margin-top:4px">ใช้ได้คนละ 1 ครั้ง — จบทันที</p>
+            </div>
         </div>
+
+        <button class="sidebar-toggle-btn" id="sidebar-toggle" onclick="toggleSidebar()">◀</button>
 
         <!-- Right: canvas fills remaining space -->
         <div class="game-canvas-area">
@@ -138,6 +144,7 @@
     let isHost = false;
     let cachedPlayers = {};
     let clientRound = -1;
+    let sidebarCollapsed = false;
 
     // ── Socket events ─────────────────────────────────────────────
 
@@ -170,6 +177,11 @@
         document.getElementById('lobby-phase').classList.add('hidden');
         document.getElementById('game-phase').classList.remove('hidden');
         resetGamePhase();
+        if (data.force_end_used) {
+            const btn = document.getElementById('force-end-btn');
+            btn.disabled = true;
+            btn.textContent = '✓ ใช้แล้ว';
+        }
     });
 
     socket.on('round_started', (data) => {
@@ -181,6 +193,11 @@
         document.getElementById('reveal-phase').classList.add('hidden');
         document.getElementById('game-phase').classList.remove('hidden');
         resetGamePhase();
+        if (data.force_end_used) {
+            const btn = document.getElementById('force-end-btn');
+            btn.disabled = true;
+            btn.textContent = '✓ ใช้แล้ว';
+        }
     });
 
     // A player submitted/updated their clue → create or update their canvas node
@@ -269,6 +286,19 @@
     function kickPlayer(sid)    { socket.emit('kick_player', { room, target_sid: sid }); }
     function returnToLobby()    { socket.emit('return_to_lobby', { room }); }
 
+    function forceEndRound() {
+        const btn = document.getElementById('force-end-btn');
+        btn.disabled = true;
+        btn.textContent = '✓ ใช้แล้ว';
+        socket.emit('force_end_round', { room });
+    }
+
+    function toggleSidebar() {
+        sidebarCollapsed = !sidebarCollapsed;
+        document.getElementById('game-sidebar').classList.toggle('collapsed', sidebarCollapsed);
+        document.getElementById('sidebar-toggle').textContent = sidebarCollapsed ? '▶' : '◀';
+    }
+
     // ── UI helpers ────────────────────────────────────────────────
 
     function setGameTopic(topic, author) {
@@ -285,6 +315,9 @@
         canvas.innerHTML = '<span id="canvas-empty-hint" class="canvas-hint">รอคำใบ้จากผู้เล่น...</span>';
         document.getElementById('game-players').innerHTML = '';
         document.getElementById('canvas-rank-bar').innerHTML = '<span class="rank-empty">ยังไม่มีการจัดเรียง</span>';
+        const forceBtn = document.getElementById('force-end-btn');
+        forceBtn.disabled = false;
+        forceBtn.textContent = '🚨 บังคับจบรอบ';
     }
 
     function renderTopicStatus(status) {
@@ -361,11 +394,9 @@
 
     function spawnNode(sid, name, clue) {
         const canvas = document.getElementById('clue-canvas');
-        const cw = canvas.clientWidth  || 300;
-        const ch = canvas.clientHeight || 200;
-        const nw = 110, nh = 60;
-        const x = 10 + Math.random() * Math.max(0, cw - nw - 10);
-        const y = 10 + Math.random() * Math.max(0, ch - nh - 10);
+        const count = canvas.querySelectorAll('.clue-node').length;
+        const x = 10 + (count % 5) * 10;
+        const y = 10 + Math.floor(count / 5) * 46;
 
         const node = document.createElement('div');
         node.className = 'clue-node';
@@ -510,16 +541,56 @@
 
     // ── Random topics ─────────────────────────────────────────────
     const TOPICS = [
-        'สัตว์', 'อาหารไทย', 'ผลไม้', 'ผัก', 'ดอกไม้',
-        'นักร้องไทย', 'นักฟุตบอล', 'ดาราฮอลลีวูด', 'ตัวละครการ์ตูน', 'ซูเปอร์ฮีโร่',
-        'ภาพยนตร์', 'ซีรีส์เกาหลี', 'เพลงไทยสากล', 'เกมออนไลน์', 'แอปพลิเคชัน',
-        'ประเทศในเอเชีย', 'ประเทศยุโรป', 'เมืองในไทย', 'สถานที่ท่องเที่ยวไทย', 'อาหารทะเล',
-        'ของหวาน', 'ขนมไทย', 'เครื่องดื่ม', 'อาหารฟาสต์ฟู้ด', 'อาหารญี่ปุ่น',
-        'รถยนต์', 'ยานพาหนะ', 'อุปกรณ์ไฟฟ้า', 'เครื่องมือช่าง', 'ของใช้ในครัว',
-        'กีฬา', 'เครื่องดนตรี', 'วิชาในโรงเรียน', 'อาชีพ', 'แบรนด์ดัง',
-        'สัตว์ทะเล', 'นก', 'สัตว์ป่า', 'สัตว์เลี้ยง', 'แมลง',
-        'บุคคลในประวัติศาสตร์', 'นักวิทยาศาสตร์', 'นักกีฬาโอลิมปิก', 'นักแสดงไทย', 'สถานที่ในกรุงเทพ',
-        'เทศกาลไทย', 'วันหยุดสำคัญ', 'ของเล่นเด็ก', 'สีสัน', 'ธาตุในตารางธาตุ'
+        'สิ่งที่อ้างว่าทำแต่ไม่ได้ทำจริง',
+        'เหตุผลที่มาสายที่ฟังดูดีมาก',
+        'ของที่ซื้อแล้วไม่เคยใช้เลย',
+        'สิ่งที่กลัวโดยไม่มีเหตุผล',
+        'อาการตอนหิวมากๆ',
+        'ประโยคที่พ่อแม่ชอบพูด',
+        'นิสัยน่าอายที่ทำตอนอยู่คนเดียว',
+        'ข้ออ้างที่ใช้ไม่ออกกำลังกาย',
+        'เหตุผลที่ไม่รับโทรศัพท์',
+        'สิ่งที่ทำตอนเบื่อประชุม',
+        'ของในตู้เย็นที่ไม่มีใครกิน',
+        'ประโยคในแชทกลุ่มครอบครัว',
+        'พฤติกรรมแปลกตอนนอนไม่หลับ',
+        'สิ่งที่โกหกเจ้านาย',
+        'อาการของคนเสพติดโทรศัพท์',
+        'เหตุผลที่ไม่ตอบ LINE',
+        'สิ่งที่ทำตอนอยู่บ้านคนเดียว',
+        'อาการเมื่อเจอแฟนเก่าในห้าง',
+        'ประโยคที่พูดกับสัตว์เลี้ยง',
+        'สิ่งที่ตั้งใจจะทำตั้งแต่ปีที่แล้ว',
+        'พฤติกรรมตอนไม่มีอินเทอร์เน็ต',
+        'เหตุผลที่ไม่ไปหาหมอ',
+        'สิ่งที่เกิดขึ้นในลิฟต์กับคนแปลกหน้า',
+        'ของที่ซ่อนจากพ่อแม่',
+        'ประโยคแก้ตัวยอดนิยม',
+        'นิสัยแปลกๆ ของเพื่อนร่วมงาน',
+        'สิ่งที่ทำตอนรอคิวนานๆ',
+        'อาการเมื่อเมาค้าง',
+        'เหตุผลที่ไม่อยากไปงานเลี้ยง',
+        'ประโยคที่ทำให้ตัวเองกินเยอะขึ้น',
+        'สิ่งที่เจอในห้องน้ำสาธารณะ',
+        'อาการของคนกลัวทันตแพทย์',
+        'ข้ออ้างที่ใช้ขอเงินพ่อแม่',
+        'นิสัยแปลกตอนขับรถ',
+        'สิ่งที่ทำตอนไฟดับ',
+        'ประโยคที่บอกว่า "เดี๋ยวค่อยทำ"',
+        'อาการของคนอดนอน',
+        'เหตุผลที่ไม่ออกจากบ้านวันหยุด',
+        'สิ่งที่ไม่อยากให้แฟนรู้',
+        'พฤติกรรมตอนเล่นโซเชียลก่อนนอน',
+        'อาการตื่นสายแล้วแก้ตัว',
+        'ของที่หาไม่เจอแต่อยู่ตรงหน้า',
+        'ประโยคที่พูดในใจตอนโกรธ',
+        'นิสัยแปลกของคนในบ้าน',
+        'เหตุผลที่กินเยอะทั้งที่ไม่หิว',
+        'สิ่งที่ทำแล้วเสียดายทีหลัง',
+        'อาการเมื่อถูกจับโกหก',
+        'ข้ออ้างที่ใช้หนีงาน',
+        'สิ่งน่าอายที่สุดในชีวิต',
+        'ประโยคสุดท้ายก่อนนอนทุกคืน'
     ];
 
     function randomTopic() {

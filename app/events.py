@@ -55,6 +55,7 @@ def handle_start(data):
             'topic_author': room.topic_author,
             'round': room.current_round,
             'total_rounds': len(room.all_topics),
+            'force_end_used': sid in room.force_end_used,
         }, to=sid)
     emit('update_ui', room.get_public_data(), to=room_id)
 
@@ -85,7 +86,7 @@ def handle_confirm(data):
     room.confirm(request.sid)
     emit('update_ui', room.get_public_data(), to=room_id)
 
-    if room.all_confirmed():
+    if room.all_confirmed() and not room.round_finished:
         round_score = room.finish_round()
         emit('round_over', {
             'reveal': room.get_ordered_reveal(),
@@ -111,8 +112,28 @@ def handle_next_round(data):
             'topic_author': room.topic_author,
             'round': room.current_round,
             'total_rounds': len(room.all_topics),
+            'force_end_used': sid in room.force_end_used,
         }, to=sid)
     emit('update_ui', room.get_public_data(), to=room_id)
+
+@socketio.on('force_end_round')
+def handle_force_end(data):
+    room_id = data['room']
+    room = rooms[room_id]
+    if room.round_finished or request.sid in room.force_end_used:
+        return
+    room.force_end_used.add(request.sid)
+    round_score = room.finish_round()
+    emit('round_over', {
+        'reveal': room.get_ordered_reveal(),
+        'round_score': round_score,
+        'total_score': room.total_score,
+        'round': room.current_round,
+        'total_rounds': len(room.all_topics),
+        'round_scores': room.round_scores,
+        'topic': room.game_topic,
+        'is_last': room.is_last_round(),
+    }, to=room_id)
 
 @socketio.on('kick_player')
 def handle_kick(data):
