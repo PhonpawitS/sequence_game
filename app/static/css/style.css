@@ -260,7 +260,42 @@ li:last-child { border-bottom: none; }
 .score-result-box { text-align: center; font-size: 16px; }
 .score-result-box .hint-text { display: block; margin-top: 4px; }
 
+/* ── Force-end button ──────────────────────────────────────── */
+.btn-force-end {
+    background: #dc3545;
+    color: white;
+    border: 1px solid #c82333;
+}
+.btn-force-end:hover { background: #c82333 !important; }
+.btn-force-end:disabled { background: #f5c6cb !important; color: #aaa; border-color: #f5c6cb; cursor: not-allowed; }
+
+/* ── Player cursors ────────────────────────────────────────── */
+.player-cursor {
+    position: absolute;
+    pointer-events: none;
+    z-index: 20;
+    transform: translate(-4px, -4px);
+}
+.cursor-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid white;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+.cursor-name {
+    font-size: 10px;
+    color: white;
+    padding: 1px 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+    display: block;
+    margin-top: 3px;
+    opacity: 0.9;
+}
+
 /* ── Summary ───────────────────────────────────────────────── */
 .endgame-title { text-align: center; margin: 0 0 14px; font-size: 24px; }
 .total-score-box { text-align: center; font-size: 18px; font-weight: bold; }
 .group-score-num { font-size: 40px; font-weight: bold; color: #007bff; }
+.max-score-label { font-size: 22px; color: #aaa; font-weight: normal; }

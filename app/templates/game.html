@@ -127,7 +127,7 @@
         <h2 class="endgame-title">🏁 สรุปผลทุกรอบ</h2>
         <div id="summary-rounds" class="section-box"></div>
         <div class="section-box total-score-box">
-            คะแนนรวม: <span id="summary-total" class="group-score-num">0</span> คะแนน
+            คะแนนรวม: <span id="summary-total" class="group-score-num">0</span><span id="summary-max" class="max-score-label"></span> คะแนน
         </div>
         <button id="play-again-btn" class="hidden btn-green" onclick="returnToLobby()">↩ เล่นอีกครั้ง</button>
         <p id="waiting-lobby-msg" class="hidden status-text">รอหัวหน้าห้องกดเล่นอีกครั้ง...</p>
@@ -245,7 +245,7 @@
     socket.on('show_summary', (data) => {
         document.getElementById('reveal-phase').classList.add('hidden');
         document.getElementById('summary-phase').classList.remove('hidden');
-        renderSummary(data.round_scores, data.total_score);
+        renderSummary(data.round_scores, data.total_score, data.max_score);
         if (isHost) {
             document.getElementById('play-again-btn').classList.remove('hidden');
         } else {
@@ -529,13 +529,16 @@
         }
     }
 
-    function renderSummary(roundScores, totalScore) {
+    function renderSummary(roundScores, totalScore, maxScore) {
         const box = document.getElementById('summary-rounds');
         box.innerHTML = '<h3>คะแนนแต่ละรอบ</h3>';
         roundScores.forEach((s, i) => {
             box.innerHTML += `<p>รอบที่ ${i + 1}: <strong>${s} คะแนน</strong></p>`;
         });
         document.getElementById('summary-total').innerText = totalScore;
+        if (maxScore != null) {
+            document.getElementById('summary-max').innerText = ` / ${maxScore}`;
+        }
     }
 
     // ── Random topics ─────────────────────────────────────────────
@@ -597,6 +600,50 @@
         document.getElementById('topic-input').value = t;
         document.getElementById('topic-input').focus();
     }
+
+    // ── Real-time cursor sharing ──────────────────────────────────
+    const CURSOR_COLORS = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#e91e63'];
+
+    function getCursorColor(sid) {
+        const idx = Object.keys(cachedPlayers).indexOf(sid);
+        return CURSOR_COLORS[Math.max(0, idx) % CURSOR_COLORS.length];
+    }
+
+    (function() {
+        const canvas = document.getElementById('clue-canvas');
+        let lastEmit = 0;
+        canvas.addEventListener('pointermove', (e) => {
+            if (document.getElementById('game-phase').classList.contains('hidden')) return;
+            const now = Date.now();
+            if (now - lastEmit < 50) return;
+            lastEmit = now;
+            const r = canvas.getBoundingClientRect();
+            socket.emit('cursor_move', {
+                room,
+                x_pct: (e.clientX - r.left) / r.width,
+                y_pct: (e.clientY - r.top)  / r.height,
+            });
+        });
+    })();
+
+    socket.on('cursor_moved', (data) => {
+        const canvas = document.getElementById('clue-canvas');
+        if (!canvas) return;
+        let cursor = document.getElementById(`cursor-${data.sid}`);
+        if (!cursor) {
+            const color = getCursorColor(data.sid);
+            cursor = document.createElement('div');
+            cursor.className = 'player-cursor';
+            cursor.id = `cursor-${data.sid}`;
+            cursor.innerHTML =
+                `<div class="cursor-dot" style="background:${color}"></div>` +
+                `<span class="cursor-name" style="background:${color}">${data.name}</span>`;
+            canvas.appendChild(cursor);
+        }
+        const r = canvas.getBoundingClientRect();
+        cursor.style.left = (data.x_pct * r.width)  + 'px';
+        cursor.style.top  = (data.y_pct * r.height) + 'px';
+    });
 </script>
 </body>
 </html>

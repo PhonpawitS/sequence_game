@@ -160,6 +160,19 @@ def handle_return_to_lobby(data):
     emit('player_list', room.get_public_data(), to=room_id)
     emit('topic_status', room.get_topic_status(), to=room_id)
 
+@socketio.on('cursor_move')
+def handle_cursor_move(data):
+    room_id = data['room']
+    room = rooms.get(room_id)
+    if not room or request.sid not in room.players:
+        return
+    emit('cursor_moved', {
+        'sid': request.sid,
+        'name': room.players[request.sid]['name'],
+        'x_pct': data['x_pct'],
+        'y_pct': data['y_pct'],
+    }, to=room_id, include_self=False)
+
 @socketio.on('show_summary')
 def handle_show_summary(data):
     room_id = data['room']
@@ -169,4 +182,5 @@ def handle_show_summary(data):
     emit('show_summary', {
         'round_scores': room.round_scores,
         'total_score': room.total_score,
+        'max_score': len(room.players) * len(room.all_topics),
     }, to=room_id)
